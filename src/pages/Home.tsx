@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation } from 'convex/react'
-import { ArrowRight, Plus, Settings2, Users } from 'lucide-react'
+import { ArrowRight, Check, Plus, Settings2, Users } from 'lucide-react'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { gameApi } from '../lib/convexApi'
@@ -13,6 +13,7 @@ export function Home() {
   const joinRoom = useMutation(gameApi.joinRoom)
 
   const [hostName, setHostName] = useState('')
+  const [hostIsPlaying, setHostIsPlaying] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
   const [impostorCount, setImpostorCount] = useState(2)
   const [maxNumber, setMaxNumber] = useState(100)
@@ -40,6 +41,7 @@ export function Home() {
         sessionId: getSessionId(),
         impostorCount,
         maxNumber,
+        hostIsPlaying,
       })
       navigate(`/room/${result.code}`)
     } catch (err) {
@@ -98,7 +100,7 @@ export function Home() {
         </h1>
 
         <p className="max-w-2xl border-l-4 border-burgundy pl-4 text-sm font-bold leading-relaxed text-ink/85 sm:text-base">
-          Setiap crewmate dapat angka unik acak. Dua impostor dapat kartu kosong dan harus berpura-pura punya angka. Bagi kelompok jadi kecil &amp; besar, urutkan diri, dan tangkap impostornya!
+          Setiap crewmate dapat angka unik &amp; kata rahasia. Dua impostor dapat kartu kosong tanpa kata dan harus pura-pura tahu. Urutkan angka, lempar argumen, dan tangkap impostornya!
         </p>
       </header>
 
@@ -132,6 +134,30 @@ export function Home() {
                 className="w-full border-2 border-ink bg-bg px-3.5 py-2.5 font-mono text-sm font-bold text-ink placeholder:text-ink/40 focus:bg-cream focus:outline-none"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setHostIsPlaying((prev) => !prev)}
+              className="flex w-full items-start gap-3 border-2 border-ink bg-bg p-3 text-left transition-colors hover:bg-cream/50"
+            >
+              <span
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border-2 border-ink ${
+                  hostIsPlaying ? 'bg-burgundy text-cream' : 'bg-white'
+                }`}
+              >
+                {hostIsPlaying && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+              </span>
+              <span className="space-y-0.5">
+                <span className="block font-mono text-xs font-extrabold uppercase tracking-wider text-ink">
+                  Ikut bermain (dapat kartu)
+                </span>
+                <span className="block font-mono text-[11px] font-bold leading-snug text-ink/70">
+                  {hostIsPlaying
+                    ? 'Host ikut gacha angka/impostor.'
+                    : 'Mode Moderator: kamu hanya atur game tanpa dapat kartu.'}
+                </span>
+              </span>
+            </button>
 
             <button
               type="button"
@@ -269,14 +295,14 @@ export function Home() {
         <div className="flex items-start gap-2.5">
           <Users className="mt-0.5 h-4 w-4 shrink-0 text-burgundy" strokeWidth={2.5} />
           <p className="font-mono text-xs font-bold uppercase leading-snug">
-            Minimal 4 pemain, disarankan 6+ biar makin seru.
+            Minimal 4 pemain aktif, disarankan 6+ biar makin seru.
           </p>
         </div>
         <div className="font-mono text-xs font-bold uppercase leading-snug">
           <span className="text-burgundy">1. DIVIDE:</span> Bagi dua kelompok kecil &amp; besar.
         </div>
         <div className="font-mono text-xs font-bold uppercase leading-snug">
-          <span className="text-burgundy">2. CONQUER:</span> Urutkan tiap kelompok &amp; cari si kartu kosong.
+          <span className="text-burgundy">2. ARGUE:</span> Lempar clue kata rahasia &amp; cari si kartu kosong.
         </div>
       </footer>
     </main>

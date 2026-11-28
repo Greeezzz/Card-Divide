@@ -14,6 +14,69 @@ const query = queryGeneric as QueryBuilder<AppDataModel, 'public'>
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
+const SECRET_WORDS = [
+  'KOPI SUSU',
+  'INDOMIE',
+  'ANGKOT',
+  'SKRIPSI',
+  'WARTEG',
+  'KARAOKE',
+  'KOSAN',
+  'MIE AYAM',
+  'BIOSKOP',
+  'OJOL',
+  'BAKSO',
+  'MARTABAK',
+  'ES TEH',
+  'SEBLAK',
+  'NASI PADANG',
+  'GORENGAN',
+  'BUBBLE TEA',
+  'SATE AYAM',
+  'BUBUR AYAM',
+  'AYAM GEPREK',
+  'KANTIN',
+  'PERPUSTAKAAN',
+  'STASIUN',
+  'MINIMARKET',
+  'PANTAI',
+  'GUNUNG',
+  'PASAR MALAM',
+  'BENGKEL',
+  'BARBERSHOP',
+  'LAUNDRY',
+  'WIFI',
+  'CHARGER',
+  'POWERBANK',
+  'HEADSET',
+  'LAPTOP',
+  'PAYUNG',
+  'SANDAL JEPIT',
+  'HELM',
+  'JAKET',
+  'DOMPET',
+  'KULKAS',
+  'KIPAS ANGIN',
+  'KASUR',
+  'BANTAL',
+  'ALARM',
+  'MACET',
+  'HUJAN',
+  'LEMBUR',
+  'DEADLINE',
+  'GAJIAN',
+  'TANGGAL TUA',
+  'DISKUSI',
+  'PRESENTASI',
+  'LIBURAN',
+  'BEGADANG',
+  'NGopi',
+  'MABAR',
+  'FOTO STUDIO',
+  'FUTSAL',
+  'BADMINTON',
+].map((w) => w.toUpperCase())
+
 function generateRoomCode(length = 4): string {
   let result = ''
   for (let i = 0; i < length; i += 1) {
@@ -31,12 +94,21 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy
 }
 
+function pickSecretWord(previousWord?: string): string {
+  const pool = previousWord
+    ? SECRET_WORDS.filter((word) => word !== previousWord)
+    : SECRET_WORDS
+  const source = pool.length > 0 ? pool : SECRET_WORDS
+  return source[Math.floor(Math.random() * source.length)]
+}
+
 export const createRoom = mutation({
   args: {
     hostName: v.string(),
     sessionId: v.string(),
     impostorCount: v.optional(v.number()),
     maxNumber: v.optional(v.number()),
+    hostIsPlaying: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const hostName = args.hostName.trim()
@@ -53,6 +125,8 @@ export const createRoom = mutation({
     if (maxNumber < 20 || maxNumber > 999) {
       throw new Error('Rentang angka maksimal harus antara 20 sampai 999.')
     }
+
+    const hostIsPlaying = args.hostIsPlaying ?? true
 
     let code = generateRoomCode(4)
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -80,10 +154,50 @@ export const createRoom = mutation({
       sessionId: args.sessionId,
       name: hostName,
       isHost: true,
+      isPlaying: hostIsPlaying,
       joinedAt: now,
     })
 
     return { code }
+  },
+})
+
+export const toggleHostPlaying = mutation({
+  args: {
+    code: v.string(),
+    sessionId: v.string(),
+    isPlaying: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const code = args.code.trim().toUpperCase()
+    const room = await ctx.db
+      .query('rooms')
+      .withIndex('by_code', (q) => q.eq('code', code))
+      .unique()
+
+    if (!room) {
+      throw new Error('Room tidak ditemukan.')
+    }
+    if (room.hostSessionId !== args.sessionId) {
+      throw new Error('Hanya host yang bisa mengubah mode ikut main.')
+    }
+    if (room.status !== 'lobby') {
+      throw new Error('Pengaturan hanya bisa diubah di lobby.')
+    }
+
+    const hostPlayer = await ctx.db
+      .query('players')
+      .withIndex('by_room_session', (q) =>
+        q.eq('roomId', room._id).eq('sessionId', args.sessionId),
+      )
+      .unique()
+
+    if (!hostPlayer) {
+      throw new Error('Data host tidak ditemukan.')
+    }
+
+    await ctx.db.patch(hostPlayer._id, { isPlaying: args.isPlaying })
+    return null
   },
 })
 
@@ -134,6 +248,7 @@ export const joinRoom = mutation({
       sessionId: args.sessionId,
       name,
       isHost: false,
+      isPlaying: true,
       joinedAt: Date.now(),
     })
 
@@ -179,6 +294,7 @@ export const getRoomState = query({
         id: String(player._id),
         name: player.name,
         isHost: player.isHost,
+        isPlaying: player.isPlaying ?? true,
         isMe: player.sessionId === args.sessionId,
       })),
       me: mePlayer
@@ -186,6 +302,7 @@ export const getRoomState = query({
             id: String(mePlayer._id),
             name: mePlayer.name,
             isHost: mePlayer.isHost,
+            isPlaying: mePlayer.isPlaying ?? true,
           }
         : null,
     }
@@ -219,12 +336,16 @@ export const startGame = mutation({
       .withIndex('by_room', (q) => q.eq('roomId', room._id))
       .collect()
 
+    const activePlayers = players.filter((player) => player.isPlaying !== false)
+
     const minPlayers = Math.max(4, room.impostorCount + 2)
-    if (players.length < minPlayers) {
-      throw new Error(`Minimal ${minPlayers} pemain untuk memulai game.`)
+    if (activePlayers.length < minPlayers) {
+      throw new Error(
+        `Minimal ${minPlayers} pemain aktif untuk memulai game.`,
+      )
     }
 
-    const crewmateCount = players.length - room.impostorCount
+    const crewmateCount = activePlayers.length - room.impostorCount
     if (room.maxNumber < crewmateCount) {
       throw new Error('Rentang angka terlalu kecil untuk jumlah crewmate.')
     }
@@ -238,7 +359,8 @@ export const startGame = mutation({
       await ctx.db.delete(card._id)
     }
 
-    const shuffledPlayers = shuffleArray(players)
+    const secretWord = pickSecretWord(room.secretWord)
+    const shuffledPlayers = shuffleArray(activePlayers)
     const usedNumbers = new Set<number>()
 
     for (let i = 0; i < shuffledPlayers.length; i += 1) {
@@ -257,13 +379,17 @@ export const startGame = mutation({
 
       await ctx.db.insert('playerCards', {
         roomId: room._id,
+        round: room.round,
         playerId: player._id,
         number: assignedNumber,
         isImpostor,
       })
     }
 
-    await ctx.db.patch(room._id, { status: 'playing' })
+    await ctx.db.patch(room._id, {
+      status: 'playing',
+      secretWord,
+    })
     return null
   },
 })
@@ -272,6 +398,7 @@ export const getMyCard = query({
   args: {
     code: v.string(),
     sessionId: v.string(),
+    round: v.number(),
   },
   handler: async (ctx, args) => {
     const code = args.code.trim().toUpperCase()
@@ -280,7 +407,7 @@ export const getMyCard = query({
       .withIndex('by_code', (q) => q.eq('code', code))
       .unique()
 
-    if (!room || room.status === 'lobby') {
+    if (!room || room.status === 'lobby' || room.round !== args.round) {
       return null
     }
 
@@ -291,16 +418,18 @@ export const getMyCard = query({
       )
       .unique()
 
-    if (!player) {
+    if (!player || player.isPlaying === false) {
       return null
     }
 
-    const card = await ctx.db
+    const roundCards = await ctx.db
       .query('playerCards')
-      .withIndex('by_room_player', (q) =>
-        q.eq('roomId', room._id).eq('playerId', player._id),
+      .withIndex('by_room_round', (q) =>
+        q.eq('roomId', room._id).eq('round', args.round),
       )
-      .unique()
+      .collect()
+
+    const card = roundCards.find((c) => c.playerId === player._id)
 
     if (!card) {
       return null
@@ -309,6 +438,7 @@ export const getMyCard = query({
     return {
       number: card.number,
       isImpostor: card.isImpostor,
+      secretWord: card.isImpostor ? null : (room.secretWord ?? null),
     }
   },
 })
@@ -344,6 +474,7 @@ export const getRevealBoard = query({
   args: {
     code: v.string(),
     sessionId: v.string(),
+    round: v.number(),
   },
   handler: async (ctx, args) => {
     const code = args.code.trim().toUpperCase()
@@ -352,7 +483,7 @@ export const getRevealBoard = query({
       .withIndex('by_code', (q) => q.eq('code', code))
       .unique()
 
-    if (!room || room.status !== 'finished') {
+    if (!room || room.status !== 'finished' || room.round !== args.round) {
       return null
     }
 
@@ -374,24 +505,33 @@ export const getRevealBoard = query({
 
     const cards = await ctx.db
       .query('playerCards')
-      .withIndex('by_room', (q) => q.eq('roomId', room._id))
+      .withIndex('by_room_round', (q) =>
+        q.eq('roomId', room._id).eq('round', args.round),
+      )
       .collect()
 
     const cardByPlayerId = new Map(
       cards.map((card) => [String(card.playerId), card]),
     )
 
-    return players.map((player) => {
-      const card = cardByPlayerId.get(String(player._id))
-      return {
-        playerId: String(player._id),
-        name: player.name,
-        isHost: player.isHost,
-        isMe: player.sessionId === args.sessionId,
-        number: card?.number ?? null,
-        isImpostor: card?.isImpostor ?? false,
-      }
-    })
+    const entries = players
+      .filter((player) => cardByPlayerId.has(String(player._id)))
+      .map((player) => {
+        const card = cardByPlayerId.get(String(player._id))!
+        return {
+          playerId: String(player._id),
+          name: player.name,
+          isHost: player.isHost,
+          isMe: player.sessionId === args.sessionId,
+          number: card.number,
+          isImpostor: card.isImpostor,
+        }
+      })
+
+    return {
+      secretWord: room.secretWord ?? null,
+      entries,
+    }
   },
 })
 

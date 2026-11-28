@@ -36,7 +36,7 @@ export function NumberCard({ card }: NumberCardProps) {
   return (
     <div className="space-y-5">
       <div
-        className={`relative flex min-h-[280px] flex-col items-center justify-center border-[3px] border-ink p-8 text-center shadow-brut transition-colors ${
+        className={`relative flex min-h-[300px] flex-col items-center justify-center border-[3px] border-ink p-8 text-center shadow-brut transition-colors ${
           !peeking
             ? 'bg-ink text-cream'
             : card.isImpostor
@@ -63,11 +63,11 @@ export function NumberCard({ card }: NumberCardProps) {
               KOSONG
             </p>
             <p className="max-w-xs border-2 border-ink bg-white px-3 py-2 font-mono text-xs font-bold uppercase tracking-wide text-ink">
-              Pura-pura punya angka dan menyelinap ke urutan tanpa ketahuan!
+              Kamu tidak punya angka &amp; kata rahasia. Ikut nimbrung dan jangan sampai ketahuan!
             </p>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-3">
+          <div className="flex w-full max-w-xs flex-col items-center gap-3">
             <Badge variant="white" tilt="right">
               CREWMATE
             </Badge>
@@ -77,6 +77,20 @@ export function NumberCard({ card }: NumberCardProps) {
             <p className="font-mono text-xs font-bold uppercase tracking-widest text-burgundy">
               ANGKA RAHASIAMU
             </p>
+
+            {card.secretWord && (
+              <div className="mt-2 w-full border-2 border-ink bg-white px-4 py-3 shadow-brut-sm">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-ink/60">
+                  KATA RAHASIA CREWMATE
+                </p>
+                <p className="mt-1 font-display text-xl font-extrabold uppercase tracking-tight text-burgundy">
+                  {card.secretWord}
+                </p>
+                <p className="mt-1 font-mono text-[10px] font-bold uppercase leading-snug text-ink/75">
+                  Lempar clue soal kata ini untuk pancing impostor!
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

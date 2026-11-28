@@ -6,6 +6,7 @@ export interface PublicPlayer {
   id: string
   name: string
   isHost: boolean
+  isPlaying: boolean
   isMe: boolean
 }
 
@@ -22,12 +23,14 @@ export interface RoomState {
     id: string
     name: string
     isHost: boolean
+    isPlaying: boolean
   } | null
 }
 
 export interface MyCard {
   number: number | null
   isImpostor: boolean
+  secretWord: string | null
 }
 
 export interface RevealEntry {
@@ -39,6 +42,11 @@ export interface RevealEntry {
   isImpostor: boolean
 }
 
+export interface RevealBoardData {
+  secretWord: string | null
+  entries: RevealEntry[]
+}
+
 export const gameApi = {
   createRoom: makeFunctionReference<
     'mutation',
@@ -47,9 +55,16 @@ export const gameApi = {
       sessionId: string
       impostorCount?: number
       maxNumber?: number
+      hostIsPlaying?: boolean
     },
     { code: string }
   >('game:createRoom'),
+
+  toggleHostPlaying: makeFunctionReference<
+    'mutation',
+    { code: string; sessionId: string; isPlaying: boolean },
+    null
+  >('game:toggleHostPlaying'),
 
   joinRoom: makeFunctionReference<
     'mutation',
@@ -71,7 +86,7 @@ export const gameApi = {
 
   getMyCard: makeFunctionReference<
     'query',
-    { code: string; sessionId: string },
+    { code: string; sessionId: string; round: number },
     MyCard | null
   >('game:getMyCard'),
 
@@ -83,8 +98,8 @@ export const gameApi = {
 
   getRevealBoard: makeFunctionReference<
     'query',
-    { code: string; sessionId: string },
-    RevealEntry[] | null
+    { code: string; sessionId: string; round: number },
+    RevealBoardData | null
   >('game:getRevealBoard'),
 
   playAgain: makeFunctionReference<

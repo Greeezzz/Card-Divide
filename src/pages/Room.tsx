@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from 'convex/react'
-import { ArrowLeft, Check, Copy, Eye, Play, Share2 } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Eye, Play, Share2, Shield } from 'lucide-react'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { NumberCard } from '../components/NumberCard'
@@ -26,27 +26,37 @@ export function Room() {
     normalizedCode ? { code: normalizedCode, sessionId } : 'skip',
   )
 
+  const currentRound = roomState?.room.round
+
   const shouldFetchCard =
     Boolean(normalizedCode) &&
     Boolean(roomState?.me) &&
-    roomState?.room.status === 'playing'
+    Boolean(roomState?.me?.isPlaying) &&
+    roomState?.room.status === 'playing' &&
+    currentRound !== undefined
 
   const myCard = useQuery(
     gameApi.getMyCard,
-    shouldFetchCard ? { code: normalizedCode, sessionId } : 'skip',
+    shouldFetchCard && currentRound !== undefined
+      ? { code: normalizedCode, sessionId, round: currentRound }
+      : 'skip',
   )
 
   const shouldFetchReveal =
     Boolean(normalizedCode) &&
     Boolean(roomState?.me) &&
-    roomState?.room.status === 'finished'
+    roomState?.room.status === 'finished' &&
+    currentRound !== undefined
 
   const revealBoard = useQuery(
     gameApi.getRevealBoard,
-    shouldFetchReveal ? { code: normalizedCode, sessionId } : 'skip',
+    shouldFetchReveal && currentRound !== undefined
+      ? { code: normalizedCode, sessionId, round: currentRound }
+      : 'skip',
   )
 
   const joinRoom = useMutation(gameApi.joinRoom)
+  const toggleHostPlaying = useMutation(gameApi.toggleHostPlaying)
   const startGame = useMutation(gameApi.startGame)
   const revealCards = useMutation(gameApi.revealCards)
   const playAgain = useMutation(gameApi.playAgain)
@@ -138,8 +148,9 @@ export function Room() {
   }
 
   const { room, players, me } = roomState
+  const activePlayers = players.filter((player) => player.isPlaying)
   const minPlayers = Math.max(4, room.impostorCount + 2)
-  const canStart = players.length >= minPlayers
+  const canStart = activePlayers.length >= minPlayers
 
   if (!me) {
     return (
@@ -171,7 +182,7 @@ export function Room() {
                 GABUNG KE <span className="text-burgundy">LOBBY</span>
               </h1>
               <p className="font-mono text-xs font-bold uppercase text-ink/75">
-                Sudah ada {players.length} pemain menunggu di room ini.
+                Sudah ada {activePlayers.length} pemain aktif menunggu di room ini.
               </p>
               <div>
                 <label
@@ -265,14 +276,47 @@ export function Room() {
               PEMAIN DI <span className="text-burgundy">LOBBY</span>
             </h1>
             <Badge variant="white">
-              {players.length} PEMAIN · RENTANG 1–{room.maxNumber}
+              {activePlayers.length} AKTIF · RENTANG 1–{room.maxNumber}
             </Badge>
           </div>
 
           <PlayerList players={players} />
 
           {me.isHost ? (
-            <div className="space-y-2 border-[3px] border-ink bg-cream p-5 shadow-brut">
+            <div className="space-y-3 border-[3px] border-ink bg-cream p-5 shadow-brut">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() =>
+                  runHostAction(() =>
+                    toggleHostPlaying({
+                      code: room.code,
+                      sessionId,
+                      isPlaying: !me.isPlaying,
+                    }),
+                  )
+                }
+                className="flex w-full items-start gap-3 border-2 border-ink bg-white p-3 text-left transition-colors hover:bg-bg disabled:opacity-60"
+              >
+                <span
+                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border-2 border-ink ${
+                    me.isPlaying ? 'bg-burgundy text-cream' : 'bg-white'
+                  }`}
+                >
+                  {me.isPlaying && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                </span>
+                <span className="space-y-0.5">
+                  <span className="block font-mono text-xs font-extrabold uppercase tracking-wider text-ink">
+                    Host ikut bermain (dapat kartu)
+                  </span>
+                  <span className="block font-mono text-[11px] font-bold leading-snug text-ink/70">
+                    {me.isPlaying
+                      ? 'Kamu ikut diundi dapat angka atau jadi impostor.'
+                      : 'Mode Moderator: kamu hanya memimpin game tanpa kartu.'}
+                  </span>
+                </span>
+              </button>
+
               <Button
                 onClick={() =>
                   runHostAction(() =>
@@ -287,7 +331,7 @@ export function Room() {
               </Button>
               {!canStart && (
                 <p className="text-center font-mono text-xs font-bold uppercase text-burgundy">
-                  Butuh minimal {minPlayers} pemain ({minPlayers - players.length} lagi) untuk mulai.
+                  Butuh minimal {minPlayers} pemain aktif ({minPlayers - activePlayers.length} lagi) untuk mulai.
                 </p>
               )}
             </div>
@@ -306,18 +350,33 @@ export function Room() {
               FASE <span className="text-burgundy">DISKUSI</span>
             </h1>
             <p className="font-mono text-xs font-bold uppercase leading-relaxed text-ink/75">
-              Diskusikan dan urutkan diri dari angka terkecil ke terbesar. Jangan sampai pemain sebelah mengintip layarmu!
+              Urutkan diri dari angka terkecil ke terbesar dan lempar clue kata rahasia untuk menjebak impostor!
             </p>
           </div>
 
-          <NumberCard card={myCard} />
+          {me.isPlaying ? (
+            <NumberCard card={myCard} />
+          ) : (
+            <div className="space-y-3 border-[3px] border-ink bg-cream p-6 text-center shadow-brut">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center border-2 border-ink bg-white">
+                <Shield className="h-6 w-6 text-burgundy" strokeWidth={2.5} />
+              </div>
+              <Badge variant="burgundy">PANEL MODERATOR</Badge>
+              <p className="font-display text-2xl font-extrabold uppercase tracking-tight">
+                KAMU TIDAK IKUT MAIN RONDE INI
+              </p>
+              <p className="mx-auto max-w-sm font-mono text-xs font-bold uppercase leading-relaxed text-ink/80">
+                Pimpin jalannya diskusi para pemain dan tekan tombol Buka Semua Kartu di bawah saat mereka selesai berurut.
+              </p>
+            </div>
+          )}
 
           <div className="border-2 border-ink bg-white p-4 shadow-brut-sm">
             <p className="mb-2 font-mono text-xs font-bold uppercase tracking-widest text-ink/70">
-              PEMAIN AKTIF ({players.length})
+              PEMAIN AKTIF ({activePlayers.length})
             </p>
             <div className="flex flex-wrap gap-2">
-              {players.map((p) => (
+              {activePlayers.map((p) => (
                 <Badge key={p.id} variant={p.isMe ? 'cream' : 'white'}>
                   {p.name}
                 </Badge>
@@ -349,7 +408,7 @@ export function Room() {
 
       {room.status === 'finished' && (
         <RevealBoard
-          entries={revealBoard ?? undefined}
+          data={revealBoard ?? undefined}
           isHost={me.isHost}
           onPlayAgain={() =>
             runHostAction(() => playAgain({ code: room.code, sessionId }))

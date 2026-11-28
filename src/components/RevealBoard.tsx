@@ -1,22 +1,22 @@
 import { RotateCcw } from 'lucide-react'
-import type { RevealEntry } from '../lib/convexApi'
+import type { RevealBoardData } from '../lib/convexApi'
 import { Badge } from './Badge'
 import { Button } from './Button'
 
 interface RevealBoardProps {
-  entries: RevealEntry[] | undefined
+  data: RevealBoardData | undefined
   isHost: boolean
   onPlayAgain: () => void
   isResetting: boolean
 }
 
 export function RevealBoard({
-  entries,
+  data,
   isHost,
   onPlayAgain,
   isResetting,
 }: RevealBoardProps) {
-  if (entries === undefined) {
+  if (data === undefined) {
     return (
       <div className="border-2 border-ink bg-white p-8 text-center shadow-brut">
         <p className="font-mono text-sm font-bold uppercase tracking-widest">
@@ -26,14 +26,28 @@ export function RevealBoard({
     )
   }
 
-  const crewmates = entries
+  const crewmates = data.entries
     .filter((entry) => !entry.isImpostor)
     .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
 
-  const impostors = entries.filter((entry) => entry.isImpostor)
+  const impostors = data.entries.filter((entry) => entry.isImpostor)
 
   return (
     <div className="space-y-8">
+      {data.secretWord && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-[3px] border-ink bg-white px-5 py-4 shadow-brut">
+          <div>
+            <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink/70">
+              KATA RAHASIA RONDE INI
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-extrabold uppercase tracking-tight text-burgundy">
+              {data.secretWord}
+            </p>
+          </div>
+          <Badge variant="cream">CREWMATE ONLY</Badge>
+        </div>
+      )}
+
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight">
